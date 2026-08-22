@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { Plus, X } from 'lucide-react';
 import { publicApiFetch, ApiRequestError } from '@/lib/api';
 import { setToken, setTeamName } from '@/lib/storage';
+import { useParentAuth } from '@/hooks/useParentAuth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -35,6 +36,12 @@ export default function Join() {
     queryFn: () => publicApiFetch<JoinInfo>(`/api/join/${joinToken}`),
     retry: false,
   });
+
+  // Catches the common case where a parent closes the tab after registering
+  // and later re-opens the same join link on the same device — the pat_
+  // token is still in localStorage, so we can point them at their calendar
+  // instead of letting them fill out a duplicate registration.
+  const { authenticated: alreadyRegistered, me: existingMe } = useParentAuth(joinInfo?.teamSlug ?? '');
 
   const joinMutation = useMutation({
     mutationFn: () =>
@@ -109,6 +116,26 @@ export default function Join() {
           <CardDescription>Register your contact info and your kid(s) for this team.</CardDescription>
         </CardHeader>
         <CardContent>
+          {alreadyRegistered && existingMe && (
+            <div className="mb-4 rounded-md border border-primary/20 bg-primary/5 px-4 py-3 text-sm">
+              <p className="font-medium text-foreground">
+                Looks like you're already registered for {joinInfo.teamName}
+              </p>
+              <p className="text-muted-foreground mt-0.5">
+                Signed in as {existingMe.parent.name}. If that's you, head to your calendar
+                instead of registering again.
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                className="mt-2"
+                onClick={() => navigate(`/t/${joinInfo.teamSlug}/calendar`)}
+              >
+                Go to your calendar
+              </Button>
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="parent-name">Your name</Label>
@@ -189,6 +216,13 @@ export default function Join() {
               {joinMutation.isPending ? 'Joining…' : 'Join team'}
             </Button>
           </form>
+
+          <p className="mt-4 text-center text-xs text-muted-foreground">
+            Registered on a different device?{' '}
+            <Link to="/login" className="underline hover:text-foreground">
+              Sign in with email
+            </Link>
+          </p>
         </CardContent>
       </Card>
     </div>
